@@ -214,13 +214,23 @@ case "$MODE" in
 esac
 
 # ---- verify it works ------------------------------------------------------
+# Test the SOCKS5 server itself on localhost (connecting to our own
+# Tailscale IP from this machine does not work reliably in userspace mode,
+# so the tailnet exposure is checked separately below).
 log "verifying the proxy (fetching this machine's exit IP through it)..."
-EXIT_IP="$(curl -s --max-time 20 --socks5-hostname "${HOST}:${PORT}" \
+EXIT_IP="$(curl -s --max-time 20 --socks5-hostname "127.0.0.1:${PORT}" \
   ${AUTH_USER:+--proxy-user "${AUTH_USER}:${AUTH_PASS}"} \
   https://api.ipify.org 2>/dev/null || true)"
 if [ -n "$EXIT_IP" ]; then
   log "proxy works. Exit IP: ${EXIT_IP}"
 else
   log "WARNING: the proxy did not answer the check. It may still work; test it with:"
-  log "  curl --socks5-hostname ${HOST}:${PORT} https://api.ipify.org"
+  log "  curl --socks5-hostname 127.0.0.1:${PORT} https://api.ipify.org"
+fi
+if [ "$MODE" = "tailnet" ]; then
+  if tailscale serve status 2>/dev/null | grep -q ":${PORT}"; then
+    log "tailscale serve is exposing port ${PORT} on the tailnet."
+  else
+    log "WARNING: tailscale serve does not show port ${PORT}; the proxy may not be reachable on the tailnet yet."
+  fi
 fi
